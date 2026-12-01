@@ -17,6 +17,7 @@
     "luxon": "^3.5.0",
     "maplibre-gl": "^6.19.0",
     "papaparse": "^5.4.1",
+    "posthog-js": "^1.456.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "supercluster": "^9.1.0"

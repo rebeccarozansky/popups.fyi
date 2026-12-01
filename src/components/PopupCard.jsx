@@ -122,10 +122,10 @@ async function sharePopup(popup, pageUrl) {
   if (navigator.share) {
     try {
       await navigator.share({ title, text, url });
-      return;
+      return true;
     } catch (err) {
       // User cancelled or share failed — fall through to clipboard.
-      if (err && err.name === 'AbortError') return;
+      if (err && err.name === 'AbortError') return false;
     }
   }
   try {
@@ -133,9 +133,11 @@ async function sharePopup(popup, pageUrl) {
     // Lightweight feedback — no toast system in the app yet.
     // eslint-disable-next-line no-alert
     window.alert('Link copied to clipboard');
+    return true;
   } catch {
     // eslint-disable-next-line no-alert
     window.prompt('Copy this link', url);
+    return false;
   }
 }
 
@@ -164,7 +166,7 @@ const ACTION_CLASS =
 // `href` is only set on prerendered pages (src/prerender), where the card's
 // title links to the pop-up's page until the app takes over.
 const PopupCard = forwardRef(function PopupCard(
-  { popup, onClick, isSaved, onToggleSave, isPast, shareUrlFor, vendorPathFor, href },
+  { popup, onClick, isSaved, onToggleSave, isPast, shareUrlFor, vendorPathFor, href, capture },
   ref,
 ) {
   const mapsUrl = mapsUrlFor(popup);
@@ -172,6 +174,11 @@ const PopupCard = forwardRef(function PopupCard(
   const residency = isResidency(popup);
   const titleId = useId();
   const when = formatCardDateTime(popup);
+  const listingType = residency ? 'residency' : 'popup';
+  const onShare = async () => {
+    const shared = await sharePopup(popup, shareUrlFor?.(popup));
+    if (shared) capture?.('popup_shared', { listing_type: listingType });
+  };
   const title = (
     <>
       {popup.name}
@@ -267,6 +274,7 @@ const PopupCard = forwardRef(function PopupCard(
                 rel="noopener noreferrer"
                 aria-label="Open Instagram"
                 className={ACTION_CLASS}
+                onClick={() => capture?.('popup_outbound_link_opened', { destination: 'instagram', listing_type: listingType })}
               >
                 <InstagramIcon />
               </a>
@@ -278,6 +286,7 @@ const PopupCard = forwardRef(function PopupCard(
                 rel="noopener noreferrer"
                 aria-label="Open in Google Maps"
                 className={ACTION_CLASS}
+                onClick={() => capture?.('popup_outbound_link_opened', { destination: 'maps', listing_type: listingType })}
               >
                 <MapPinIcon />
               </a>
@@ -289,13 +298,14 @@ const PopupCard = forwardRef(function PopupCard(
                 rel="noopener noreferrer"
                 aria-label="Open order page"
                 className={ACTION_CLASS}
+                onClick={() => capture?.('popup_outbound_link_opened', { destination: 'order', listing_type: listingType })}
               >
                 <OrderIcon />
               </a>
             )}
             <button
               type="button"
-              onClick={() => sharePopup(popup, shareUrlFor?.(popup))}
+              onClick={onShare}
               aria-label="Share this pop-up"
               className={ACTION_CLASS}
             >

@@ -7,6 +7,7 @@ import {
   RESIDENCY_CACHE_KEY,
 } from '../lib/config.js';
 import { parseCsv, parseResidencyCsv, readCache, writeCache } from '../lib/csv.js';
+import { posthogLog } from '../lib/posthogLogs.js';
 
 // Prerendered city pages carry the build's copy of both sheets in a JSON
 // script tag, keyed like the localStorage cache (see scripts/prerender.mjs),
@@ -106,9 +107,11 @@ function useSheet(url, cacheKey, parse) {
         setRows(parsed);
         setStatus('ready');
         writeCache(cacheKey, text);
+        posthogLog.info('sheet_refresh_completed', { sheet_key: cacheKey, row_count: parsed.length });
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn(`[popups.fyi] CSV fetch failed (${cacheKey})`, err);
+        posthogLog.warn('sheet_refresh_failed', { sheet_key: cacheKey, had_cached_rows: hadCache });
         if (!mounted.current) return;
         setStatus(hadCache ? 'stale' : 'error');
       }

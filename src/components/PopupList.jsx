@@ -17,6 +17,7 @@ export default function PopupList({
   shareUrlFor,
   vendorPathFor,
   linkFor,
+  capture,
 }) {
   const refs = useRef({});
 
@@ -72,6 +73,7 @@ export default function PopupList({
           shareUrlFor={shareUrlFor}
           vendorPathFor={vendorPathFor}
           href={linkFor ? linkFor(p) : undefined}
+          capture={capture}
         />
       ))}
     </div>

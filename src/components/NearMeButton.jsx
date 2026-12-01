@@ -1,8 +1,13 @@
-export default function NearMeButton({ onClick, bottomOffset }) {
+export default function NearMeButton({ onClick, bottomOffset, capture }) {
+  const handleClick = () => {
+    capture?.('location_requested', { source: 'map_control' });
+    onClick();
+  };
+
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
       aria-label="Center map on my location"
       className="absolute right-4 w-11 h-11 rounded-full bg-white border border-hair flex items-center justify-center active:bg-surfacealt z-[450]"
       style={{ bottom: bottomOffset + 16 }}

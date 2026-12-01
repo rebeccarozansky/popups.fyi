@@ -5,7 +5,7 @@ import { pathForCity } from '../lib/cities.js';
 // search engines can follow them (the picker in the header is a <select>,
 // which they don't). An ordinary click still switches city in place like the
 // picker, keeping the filters; a new-tab click opens the page as normal.
-export default function CityLinks({ city, cities, onSelect }) {
+export default function CityLinks({ city, cities, onSelect, capture }) {
   const others = cities.filter((c) => c.slug !== city.slug);
   if (others.length === 0) return null;
 
@@ -13,6 +13,7 @@ export default function CityLinks({ city, cities, onSelect }) {
     if (!onSelect || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     onSelect(slug);
+    capture?.('city_selected', { city_slug: slug, source: 'city_links' });
   };
 
   return (

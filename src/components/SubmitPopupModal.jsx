@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FORM_ENDPOINT, SUBMIT_EMAIL } from '../lib/config.js';
+import posthog, { isPostHogConfigured } from '../lib/posthog.js';
+import { posthogLog } from '../lib/posthogLogs.js';
 
 const EMPTY = {
   name: '',
@@ -89,8 +91,11 @@ export default function SubmitPopupModal({ open, onClose }) {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setStatus('sent');
+      if (isPostHogConfigured) posthog.capture('popup_submission_sent');
+      posthogLog.info('popup_submission_completed');
     } catch {
       setStatus('error');
+      posthogLog.warn('popup_submission_failed');
     }
   };
 

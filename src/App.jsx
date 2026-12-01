@@ -27,7 +27,8 @@ import {
   vendorPagePathFor,
   vendorPages,
 } from './lib/pages.js';
-import { residencyEntryNow } from './lib/residencies.js';
+import { isResidency, residencyEntryNow } from './lib/residencies.js';
+import posthog, { isPostHogConfigured } from './lib/posthog.js';
 
 // MapLibre is most of the app's JavaScript. Loading the map on its own lets
 // the list render - and take over from the prerendered page - without waiting
@@ -146,6 +147,10 @@ export default function App() {
   const geo = useGeolocation();
   const [flyToUserSeq, setFlyToUserSeq] = useState(0);
   const { saved, isSaved, toggle: toggleSaved } = useSavedPopups();
+
+  const capture = useCallback((event, properties) => {
+    if (isPostHogConfigured) posthog.capture(event, properties);
+  }, []);
 
   // Page addresses for every pop-up and residency, from the same helpers the
   // build uses (src/lib/pages.js), so Share links to the pages it writes.
@@ -300,30 +305,39 @@ export default function App() {
   }, [pageLink, everyPopup, everyResidency, residencyStatus, slugs]);
 
   // Clearing the deep-link override once the user starts browsing normally.
-  const onFilterChange = useCallback((next) => {
-    setSharedId(null);
-    setFilter(next);
-  }, []);
+  const onFilterChange = useCallback(
+    (next) => {
+      setSharedId(null);
+      setFilter(next);
+      if (next !== filter) capture('date_filter_selected', { filter: next, city_slug: city.slug });
+    },
+    [capture, city.slug, filter],
+  );
   const onCustomRangeChange = useCallback((next) => {
     setSharedId(null);
     setCustomRange(next);
   }, []);
-  const onResidencyToggle = useCallback((next) => {
-    setSharedId(null);
-    setShowResidencies(next);
-  }, []);
+  const onResidencyToggle = useCallback(
+    (next) => {
+      setSharedId(null);
+      setShowResidencies(next);
+      capture('residencies_toggled', { enabled: next, city_slug: city.slug });
+    },
+    [capture, city.slug],
+  );
 
   const onCardSelect = useCallback(
     (popup) => {
       setSelectedId(popup.id);
       setMapSelectSeq((n) => n + 1);
       if (mapExpanded) setMapExpanded(false);
+      capture('popup_selected', { source: 'list', listing_type: isResidency(popup) ? 'residency' : 'popup' });
     },
-    [mapExpanded],
+    [capture, mapExpanded],
   );
 
   const onMarkerSelect = useCallback(
-    (popup) => {
+    (popup, { source } = {}) => {
       setSelectedId(popup.id);
       setScrollToId(popup.id);
       if (mapExpanded) setMapExpanded(false);
@@ -331,8 +345,12 @@ export default function App() {
       // visible. On desktop the list panel is always on screen.
       if (!isDesktop) setSnapTo('half');
       setMapSelectSeq((n) => n + 1);
+      capture('popup_selected', {
+        source: source || 'marker',
+        listing_type: isResidency(popup) ? 'residency' : 'popup',
+      });
     },
-    [mapExpanded, isDesktop],
+    [capture, mapExpanded, isDesktop],
   );
 
   useEffect(() => {
@@ -345,15 +363,44 @@ export default function App() {
     return () => clearTimeout(id);
   }, [geo.error, geo.clearError]);
 
+  const onRequestLocation = useCallback(() => {
+    capture('location_requested', { city_slug: city.slug });
+    geo.request();
+  }, [capture, city.slug, geo]);
+
   const onSortChange = useCallback(
     (mode) => {
       // Switching sort means the user is browsing — drop the deep-link override.
       setSharedId(null);
-      if (mode === 'distance' && !geo.coord) geo.request();
+      if (mode === 'distance' && !geo.coord) onRequestLocation();
       setSortMode(mode);
+      if (mode !== sortMode) capture('sort_mode_selected', { sort_mode: mode, city_slug: city.slug });
     },
-    [geo],
+    [capture, city.slug, geo.coord, onRequestLocation, sortMode],
   );
+
+  const onCityChange = useCallback(
+    (slug) => {
+      if (slug === city.slug) return;
+      selectCity(slug);
+      capture('city_selected', { city_slug: slug });
+    },
+    [capture, city.slug, selectCity],
+  );
+
+  const onToggleSave = useCallback(
+    (id) => {
+      const savedNext = !isSaved(id);
+      toggleSaved(id);
+      capture('popup_save_toggled', { saved: savedNext });
+    },
+    [capture, isSaved, toggleSaved],
+  );
+
+  const onSubmitClick = useCallback(() => {
+    setSubmitOpen(true);
+    capture('submission_modal_opened');
+  }, [capture]);
 
   useEffect(() => {
     if (sortMode === 'distance' && geo.error) setSortMode('date');
@@ -392,8 +439,8 @@ export default function App() {
       <Header
         city={city}
         cities={cities}
-        onCityChange={selectCity}
-        onSubmitClick={() => setSubmitOpen(true)}
+        onCityChange={onCityChange}
+        onSubmitClick={onSubmitClick}
         showSubmit={!instagramMode}
       />
       <FilterChips
@@ -430,13 +477,14 @@ export default function App() {
                     status={status}
                     onRetry={retry}
                     isSaved={isSaved}
-                    onToggleSave={toggleSaved}
+                    onToggleSave={onToggleSave}
                     isPast={isPast}
                     emptyMessage={emptyMessage}
                     shareUrlFor={shareUrlFor}
                     vendorPathFor={vendorPathFor}
+                    capture={capture}
                   />
-                  <CityLinks city={city} cities={cities} onSelect={selectCity} />
+                  <CityLinks city={city} cities={cities} onSelect={selectCity} capture={capture} />
                 </div>
               </aside>
             )}
@@ -477,6 +525,7 @@ export default function App() {
                   <NearMeButton
                     onClick={geo.request}
                     bottomOffset={buttonsBottomOffset}
+                    capture={capture}
                   />
                 </>
               )}
@@ -526,6 +575,7 @@ export default function App() {
                 <NearMeButton
                   onClick={geo.request}
                   bottomOffset={buttonsBottomOffset}
+                  capture={capture}
                 />
               </>
             )}
@@ -557,13 +607,14 @@ export default function App() {
                   status={status}
                   onRetry={retry}
                   isSaved={isSaved}
-                  onToggleSave={toggleSaved}
+                  onToggleSave={onToggleSave}
                   isPast={isPast}
                   emptyMessage={emptyMessage}
                   shareUrlFor={shareUrlFor}
                   vendorPathFor={vendorPathFor}
+                  capture={capture}
                 />
-                <CityLinks city={city} cities={cities} onSelect={selectCity} />
+                <CityLinks city={city} cities={cities} onSelect={selectCity} capture={capture} />
               </BottomSheet>
             )}
           </>
