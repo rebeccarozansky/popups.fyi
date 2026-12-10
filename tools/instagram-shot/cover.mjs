@@ -6,6 +6,10 @@ const DESIGN_WIDTH = 540;
 // The landscape layout (link-preview cards, see scripts/og-images.mjs) is laid
 // out on a wider page: 600 × 315 CSS pixels, 1200 × 630 at 2×.
 const LANDSCAPE_WIDTH = 600;
+// Instagram covers point people at the site from the corner. Link-preview
+// cards (landscape) keep the bare wordmark; they already link to the site.
+const SITE_ADDRESS = 'www.popups.fyi';
+const SITE_NOTE = 'check out the site!';
 const TEMPLATE_URL = new URL('./cover.html', import.meta.url);
 const MASCOT_URL = new URL('../../public/logo.svg', import.meta.url);
 const MASCOT_TYPES = {
@@ -59,22 +63,26 @@ export async function buildCoverHtml({
     readFile(mascotFile),
   ]);
   const lastLine = tagline || `for ${dateLabel}`;
+  const landscape = layout === 'landscape';
+  const wordmark = landscape ? 'popups.fyi' : SITE_ADDRESS;
   const content = {
-    LAYOUT: layout === 'landscape' ? 'cover--landscape' : 'cover--portrait',
+    LAYOUT: landscape ? 'cover--landscape' : 'cover--portrait',
     MASCOT: `data:${mascotType};base64,${mascot.toString('base64')}`,
     HEADING: escapeHtml(`${intro} ${cityName} ${lastLine}`),
+    WORDMARK_LABEL: escapeHtml(wordmark),
   };
   let offset = 0;
   for (const [key, text] of Object.entries({
     INTRO: intro,
     CITY: cityName,
     DATES: lastLine,
-    WORDMARK: 'popups.fyi',
+    WORDMARK: wordmark,
+    NOTE: SITE_NOTE,
   })) {
     content[key] = jitter(text, offset);
     offset += text.length;
   }
-  return template.replace(/\{\{([A-Z]+)\}\}/g, (_, key) => content[key]);
+  return template.replace(/\{\{([A-Z_]+)\}\}/g, (_, key) => content[key]);
 }
 
 export async function renderCover(browser, {
@@ -110,13 +118,13 @@ export async function renderCover(browser, {
       await Promise.all([...document.images].map((image) => image.decode()));
 
       const bounds = document.querySelector('.cover').getBoundingClientRect();
-      return [...document.querySelectorAll('.mascot, .glyph, .arrow-shaft, .arrow-head')]
+      return [...document.querySelectorAll('.mascot, .glyph, .arrow-shaft, .arrow-head, .site-pointer')]
         .filter((element) => {
           const rect = element.getBoundingClientRect();
           return rect.left < bounds.left || rect.right > bounds.right ||
             rect.top < bounds.top || rect.bottom > bounds.bottom;
         })
-        .map((element) => element.className);
+        .map((element) => element.getAttribute('class'));
     });
     if (clipped.length) throw new Error(`Cover layout would clip: ${[...new Set(clipped)].join(', ')}`);
 

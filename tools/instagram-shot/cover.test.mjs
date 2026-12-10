@@ -21,7 +21,7 @@ test('cover uses the supplied city and the same date label as the caption', asyn
     const html = await buildCoverHtml({ cityName, dateLabel: 'Sep 17–22' });
     assert.ok(html.includes(`aria-label="Pop-Ups in ${cityName} for Sep 17–22"`));
     assert.ok(html.includes('class="glyph"'));
-    assert.ok(!/\{\{[A-Z]+\}\}/.test(html));
+    assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
     assert.ok(!html.includes('<script'));
   }
 });
@@ -33,6 +33,18 @@ test('letter jitter is deterministic and the approved font and arrow are retaine
   assert.ok(html.includes("font-family: 'Indie Flower'"));
   assert.ok(html.includes('class="arrow-shaft" aria-hidden="true">-</span>'));
   assert.ok(html.includes('class="arrow-head" aria-hidden="true">&gt;</span>'));
+});
+
+test('Instagram covers point at www.popups.fyi; link-preview cards keep the bare wordmark', async () => {
+  const visibleText = (html) => html.replace(/<[^>]+>/g, '');
+  const cover = await buildCoverHtml({ cityName: 'Seattle', dateLabel: 'Sep 17–22' });
+  assert.ok(cover.includes('aria-label="www.popups.fyi"'));
+  assert.ok(visibleText(cover).includes('www.popups.fyi'));
+  assert.ok(visibleText(cover).includes('check out the site!'));
+
+  const card = await buildCoverHtml({ cityName: 'Seattle', tagline: 'this week', layout: 'landscape' });
+  assert.ok(card.includes('aria-label="popups.fyi"'));
+  assert.ok(!visibleText(card).includes('www.'));
 });
 
 test('the original mascot is embedded without depending on the preview or site URL', async () => {
