@@ -16,9 +16,10 @@
  * seattle.html with a 200, while a seattle/index.html would redirect to
  * /seattle/ first.
  *
- * If the main sheet can't be fetched or parses to zero rows - or a configured
- * residency sheet can't be fetched - this exits non-zero and the deploy stops,
- * so the last good site stays live. The sheet URLs are never printed.
+ * If the main sheet (muse_sheet when VITE_USE_MUSE_SHEET is on) can't be
+ * fetched or parses to zero rows - or a configured residency sheet can't be
+ * fetched - this exits non-zero and the deploy stops, so the last good site
+ * stays live. The sheet URLs are never printed.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -132,10 +133,15 @@ async function main() {
     throw new Error('dist/index.html is not a fresh `vite build` (already prerendered?) - run `npm run build`');
   }
 
-  const mainSheet = await loadSheet('Main', ssr.SHEET_CSV_URL);
+  // VITE_USE_MUSE_SHEET swaps muse_sheet in as the main sheet (src/lib/config.js).
+  const mainLabel = ssr.USE_MUSE_SHEET ? 'Muse' : 'Main';
+  if (!ssr.SHEET_CSV_URL) throw new Error('VITE_USE_MUSE_SHEET is on but VITE_MUSE_SHEET_CSV_URL is not set');
+  const mainSheet = await loadSheet(mainLabel, ssr.SHEET_CSV_URL);
   const popups = parseQuietly(ssr.parseCsv, mainSheet.text);
-  if (popups.rows.length === 0) throw new Error('Main sheet parsed to zero rows');
-  console.log(`  main sheet: ${popups.rows.length} rows${popups.skipped ? ` (${popups.skipped} skipped)` : ''}`);
+  if (popups.rows.length === 0) throw new Error(`${mainLabel} sheet parsed to zero rows`);
+  console.log(
+    `  ${mainLabel.toLowerCase()} sheet: ${popups.rows.length} rows${popups.skipped ? ` (${popups.skipped} skipped)` : ''}`,
+  );
 
   let residencySheet = null;
   let residencies = [];

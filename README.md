@@ -23,7 +23,7 @@ To see the site the way it ships — prerendered pages, real status codes — bu
 npm run build
 npm run serve:pages   # http://127.0.0.1:4173
 npm run seo:check     # what a crawler without JavaScript sees
-npm test              # slug, cover and slide unit tests
+npm test              # slug, CSV, cover and slide unit tests
 ```
 
 ## Instagram maps and captions
@@ -58,6 +58,19 @@ There is a standalone Python helper in [tools/popup-scraper](tools/popup-scraper
 5. **Set `VITE_SHEET_CSV_URL` as a repo secret** for the deploy workflow: `Settings → Secrets and variables → Actions → New repository secret`. Name `VITE_SHEET_CSV_URL`, value is the URL from step 4.
 
 The next push to `main` will rebuild against the live sheet, and from then on the site rebuilds every hour (see [Prerendering and search](#prerendering-and-search)).
+
+### Switching to muse_sheet
+
+The `VITE_USE_MUSE_SHEET` flag swaps the main sheet for muse_sheet, a second sheet with the same columns (minus `id`, see [Schema](#schema)). When it's `true`, the app, the prerendered pages and their embedded copy all read `VITE_MUSE_SHEET_CSV_URL` instead of `VITE_SHEET_CSV_URL`; unset or anything else keeps the main sheet. For deploys the flag is a repo **variable** (`Settings → Secrets and variables → Actions → Variables`, where its current value stays visible) and the URL a repo secret; locally both go in `.env.local`. The URL is the sheet's export link, `https://docs.google.com/spreadsheets/d/<sheet-id>/export?format=csv&gid=0`. Keep the sheet's link sharing on **Viewer** — like the main sheet's, its URL ends up in the public site bundle.
+
+Pages are prerendered, so a flip shows up at the next build. To flip it and rebuild straight away:
+
+```bash
+gh variable set VITE_USE_MUSE_SHEET --body false   # back to the main sheet; --body true switches again
+gh workflow run deploy.yml
+```
+
+With the flag on and no URL, the build fails (and the last good deploy stays live) rather than falling back to another sheet; in dev the app throws on startup. Each sheet has its own `localStorage` cache, so a returning visitor never starts from the other sheet's copy.
 
 ## Custom domain (popups.fyi)
 
@@ -97,6 +110,8 @@ If you'd rather deploy to `username.github.io/popups.fyi/` instead of a custom d
 | `image_url`       | string | no       | full URL to a photo                                  |
 
 Empty optional fields render nothing — no "N/A", no empty placeholders.
+
+A sheet can leave out the `id` column entirely, as muse_sheet does. Each row then gets an id made from its `name`, `location_name` and `start_datetime`, which holds when rows are added, removed or re-sorted but changes when one of those cells is edited (that pop-up's saved state and `?id=` links reset). With an `id` column, a row with a blank id is skipped.
 
 ## Residencies
 
@@ -145,7 +160,7 @@ The map is a client-side app, but every public page is also written out as real 
 **How it works.** `npm run build` runs three steps:
 
 1. `vite build` — the app, into `dist/`.
-2. `vite build --ssr src/prerender/entry.js --outDir dist-ssr` — the page renderer in [src/prerender](src/prerender), bundled by Vite so it reads `VITE_SHEET_CSV_URL` / `VITE_RESIDENCY_CSV_URL` exactly as the app does (including the sample-sheet fallback). `dist-ssr/` is gitignored.
+2. `vite build --ssr src/prerender/entry.js --outDir dist-ssr` — the page renderer in [src/prerender](src/prerender), bundled by Vite so it reads `VITE_SHEET_CSV_URL` / `VITE_RESIDENCY_CSV_URL` and the muse_sheet flag exactly as the app does (including the sample-sheet fallback). `dist-ssr/` is gitignored.
 3. `node scripts/prerender.mjs` — fetches both sheets (three tries each), renders the pages with the app's own components and `src/lib` helpers, and writes them into `dist/` using the built `dist/index.html` as the template. If the main sheet can't be fetched or has no rows, or a configured residency sheet can't be fetched, the build fails and the last good deploy stays live.
 
 What it writes:
@@ -191,7 +206,7 @@ function requestRebuild() {
 
 ## Caching
 
-On startup, `usePopups` renders straight away from the newest copy it has: the sheets embedded in a prerendered city page by the build, or `localStorage` (`popups.fyi:cache`). It then always refreshes from the network in the background. If the network fetch fails and there's a copy, a small "data may be stale" indicator appears. If both fail, the list shows a Retry button.
+On startup, `usePopups` renders straight away from the newest copy it has: the sheets embedded in a prerendered city page by the build, or `localStorage` (`popups.fyi:cache`, or `popups.fyi:muse-cache` while the [muse_sheet flag](#switching-to-muse_sheet) is on). It then always refreshes from the network in the background. If the network fetch fails and there's a copy, a small "data may be stale" indicator appears. If both fail, the list shows a Retry button.
 
 ## Tech
 

@@ -4,8 +4,23 @@
 // When unset (local dev, first run), we fall back to the committed sample.
 import { DEFAULT_CITY } from './cities.js';
 
-export const SHEET_CSV_URL =
-  import.meta.env.VITE_SHEET_CSV_URL || '/popups.sample.csv';
+// Flag: VITE_USE_MUSE_SHEET=true populates the site from muse_sheet, whose CSV
+// URL is VITE_MUSE_SHEET_CSV_URL, instead of the main sheet. Locally both go
+// in .env.local; for deploys the flag is a repo variable (so its value stays
+// visible in Settings) and the URL a repo secret. Pages are prerendered, so a
+// flip takes effect at the next build. Flag on with no URL fails the build
+// rather than quietly falling back to another sheet.
+export const USE_MUSE_SHEET = /^(true|1|yes|on)$/i.test(
+  String(import.meta.env.VITE_USE_MUSE_SHEET ?? '').trim(),
+);
+const MUSE_SHEET_CSV_URL = import.meta.env.VITE_MUSE_SHEET_CSV_URL || '';
+if (USE_MUSE_SHEET && !MUSE_SHEET_CSV_URL && import.meta.env.DEV) {
+  throw new Error('VITE_USE_MUSE_SHEET is on but VITE_MUSE_SHEET_CSV_URL is not set');
+}
+
+export const SHEET_CSV_URL = USE_MUSE_SHEET
+  ? MUSE_SHEET_CSV_URL
+  : import.meta.env.VITE_SHEET_CSV_URL || '/popups.sample.csv';
 
 // Residencies (vendors with a standing weekly slot) come from their own sheet,
 // with one row per weekly slot instead of one per date. Like the main sheet,
@@ -37,8 +52,10 @@ export const MAP_STYLE_URL =
 // fallback for anything that doesn't.
 export const ANCHOR_TIMEZONE = DEFAULT_CITY.timezone;
 
-// localStorage cache settings.
-export const CACHE_KEY = 'popups.fyi:cache';
+// localStorage cache settings. Each pop-up sheet caches under its own key, so
+// after the flag flips a returning visitor never starts from the other
+// sheet's copy.
+export const CACHE_KEY = USE_MUSE_SHEET ? 'popups.fyi:muse-cache' : 'popups.fyi:cache';
 export const RESIDENCY_CACHE_KEY = 'popups.fyi:residency-cache';
 export const CACHE_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
 
