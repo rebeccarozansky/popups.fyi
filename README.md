@@ -70,7 +70,7 @@ gh variable set VITE_USE_MUSE_SHEET --body false   # back to the main sheet; --b
 gh workflow run deploy.yml
 ```
 
-With the flag on and no URL, the build fails (and the last good deploy stays live) rather than falling back to another sheet; in dev the app throws on startup. Each sheet has its own `localStorage` cache, so a returning visitor never starts from the other sheet's copy.
+With the flag on and no URL, the build fails (and the last good deploy stays live) rather than falling back to another sheet; in dev the app throws on startup. Each sheet has its own `localStorage` cache and saved list, so a returning visitor never starts from the other sheet's copy or sees pop-ups they saved from it.
 
 ## Custom domain (popups.fyi)
 
@@ -111,7 +111,7 @@ If you'd rather deploy to `username.github.io/popups.fyi/` instead of a custom d
 
 Empty optional fields render nothing — no "N/A", no empty placeholders.
 
-A sheet can leave out the `id` column entirely, as muse_sheet does. Each row then gets an id made from its `name`, `location_name` and `start_datetime`, which holds when rows are added, removed or re-sorted but changes when one of those cells is edited (that pop-up's saved state and `?id=` links reset). With an `id` column, a row with a blank id is skipped.
+A sheet can leave out the `id` column entirely, as muse_sheet does. Each row's id is then its row number in the sheet — the header is row 1, so the first pop-up is `2`, and `/seattle?id=42` opens row 42 (in whichever city it's in). Incomplete rows that get skipped still count, so the ids always match the row numbers you see in Google Sheets. Inserting, deleting or sorting rows renumbers the rows below, and saved pop-ups and `?id=` links follow the row number, not the pop-up; add new rows at the bottom to keep existing links pointing at the same pop-ups. With an `id` column, a row with a blank id is skipped.
 
 ## Residencies
 

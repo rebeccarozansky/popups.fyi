@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { USE_MUSE_SHEET } from '../lib/config.js';
 
 // Saved pop-ups are persisted in localStorage as a JSON array of ids.
 // localStorage (not cookies) is the right tool here: it has more room, it
 // never gets sent to the server, and it survives page reloads + restarts.
 // Cross-tab sync via the `storage` event keeps two open windows in agreement.
+// Each sheet keeps its own list: muse_sheet's ids are row numbers, so a saved
+// main-sheet id would otherwise mark an unrelated muse row as saved.
 
-const STORAGE_KEY = 'popupsfyi.saved.v1';
+const STORAGE_KEY = USE_MUSE_SHEET ? 'popupsfyi.saved.muse.v1' : 'popupsfyi.saved.v1';
 
 function read() {
   try {

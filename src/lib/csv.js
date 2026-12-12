@@ -104,39 +104,10 @@ export function normalizeRow(row) {
 export function parseCsv(text) {
   const header = Papa.parse(text, { preview: 1 }).data[0] || [];
   if (header.includes('id')) return parseRows(text, normalizeRow);
-  // A sheet with no id column at all (muse_sheet) gets ids derived from its
-  // rows; a stand-in id gets each row through normalizeRow's required check.
-  return deriveIds(parseRows(text, (row) => normalizeRow({ ...row, id: 'derived' })));
-}
-
-// Derived ids are made from what identifies a pop-up - vendor, venue and start
-// time - so a row keeps its id when others are added, removed or re-sorted
-// (saved pop-ups and ?id= links rely on that). Editing one of those cells
-// gives the row a new id. Repeats of the same pop-up get -2, -3, ... in sheet
-// order. The prefix keeps them apart from a numbered sheet's ids.
-function deriveIds(popups) {
-  const seen = new Map();
-  for (const popup of popups) {
-    const identity = [popup.name, popup.location_name || '', popup.start.toISO()]
-      .join('|')
-      .toLowerCase()
-      .replace(/\s+/g, ' ');
-    const base = `auto-${hash(identity)}`;
-    const n = (seen.get(base) || 0) + 1;
-    seen.set(base, n);
-    popup.id = n === 1 ? base : `${base}-${n}`;
-  }
-  return popups;
-}
-
-// 32-bit FNV-1a as 8 hex digits: short, and the same in every browser.
-function hash(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
+  // A sheet with no id column at all (muse_sheet) uses each row's number in
+  // the sheet as its id: the header is row 1, so the first pop-up is "2" and
+  // ?id=42 opens row 42. Skipped rows still count, so ids match the sheet.
+  return parseRows(text, (row, index) => normalizeRow({ ...row, id: String(index + 2) }));
 }
 
 function parseRows(text, normalize) {
@@ -146,9 +117,9 @@ function parseRows(text, normalize) {
   });
 
   const out = [];
-  for (const row of result.data) {
+  for (const [index, row] of result.data.entries()) {
     try {
-      const item = normalize(row);
+      const item = normalize(row, index);
       if (item) {
         out.push(item);
       } else {
